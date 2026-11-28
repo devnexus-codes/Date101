@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I have a question 💌</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow: hidden;
+    font-family: "Trebuchet MS", system-ui, sans-serif;
+    background: linear-gradient(160deg, #ffe3ec, #ffc2d4);
+    color: #7a1f3d;
+    text-align: center;
+  }
+  .card {
+    width: 100%;
+    max-width: 420px;
+    padding: 40px 24px;
+    background: #fff;
+    border-radius: 28px;
+    box-shadow: 0 20px 50px rgba(160, 30, 80, .2);
+  }
+  .emoji { font-size: 72px; margin-bottom: 16px; }
+  h1 { font-size: 30px; margin-bottom: 12px; }
+  p { font-size: 18px; min-height: 27px; margin-bottom: 32px; }
+  .buttons {
+    display: flex;
+    gap: 40px;
+    justify-content: center;
+    align-items: center;
+    min-height: 90px;
+  }
+  button {
+    min-width: 110px;
+    padding: 14px 28px;
+    font: bold 18px "Trebuchet MS", system-ui, sans-serif;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+    user-select: none;
+  }
+  #yes { background: #e8356d; color: #fff; transition: transform .25s; }
+  #no  { background: #eee; color: #555; }
+  button.running {
+    position: fixed;
+    z-index: 10;
+    transition: left .2s ease-out, top .2s ease-out, transform .25s;
+  }
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(90, 15, 45, .55);
+  }
+  .overlay.show { display: flex; }
+  .popup {
+    width: 100%;
+    max-width: 340px;
+    padding: 32px 24px;
+    background: #fff;
+    border-radius: 24px;
+    animation: pop .35s ease-out;
+  }
+  .popup h2 { font-size: 26px; margin: 12px 0 24px; }
+  #ok { background: #e8356d; color: #fff; }
+  @keyframes pop { from { transform: scale(.5); opacity: 0; } }
+  .heart {
+    z-index: 30;
+    position: fixed;
+    bottom: -50px;
+    pointer-events: none;
+    animation: float linear forwards;
+  }
+  @keyframes float { to { transform: translateY(-120vh) rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<main class="card">
+  <div class="emoji" id="emoji">🥺</div>
+  <h1 id="question">Will you be my date?</h1>
+  <p id="message">Please choose wisely...</p>
+  <div class="buttons" id="buttons">
+    <button id="yes" type="button">Yes 💖</button>
+    <button id="no" type="button">No 🙈</button>
+  </div>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="popup" role="dialog" aria-modal="true" aria-labelledby="gotcha">
+    <div class="emoji">😏</div>
+    <h2 id="gotcha">Gotchaa, you really want me! 💘</h2>
+    <button id="ok" type="button">Hehe, yes 🙈</button>
+  </div>
+</div>
+
+<script>
+  // ✏️ EDIT YOUR TEXT HERE
+  const teases = [
+    "Oops, too slow! 😜",
+    "Are you sure? 🥺",
+    "Nice try! 😂",
+    "The Yes button is right there 👉",
+    "I'll bring food... 🍕",
+    "And dessert! 🍰",
+    "You can't catch it HAHAHA",
+    "Just say yes na 💕"
+  ];
+  const yesTeases = [
+    "Hep hep! Not so fast 😝",
+    "Hmm, are you really sure? Try again 👀"
+  ];
+  const finalTitle = "YAY!! 🎉";
+  const finalMessage = "It's a date! See you soon 💕";
+  const yesRunsNeeded = 2;   // Yes runs this many times before it gives up
+  const yesDelay = 500;      // wait before Yes runs (1000 = 1 second)
+
+  const yes = document.getElementById("yes");
+  const no = document.getElementById("no");
+  const message = document.getElementById("message");
+  const overlay = document.getElementById("overlay");
+  let noTries = 0;
+  let yesClicks = 0;
+  let yesBusy = false;
+  let lastRun = 0;
+
+  // Where a button is (or is heading to)
+  function area(button) {
+    const r = button.getBoundingClientRect();
+    if (!button.classList.contains("running")) return r;
+    const grow = r.width / button.offsetWidth || 1;
+    const cx = parseFloat(button.style.left) + button.offsetWidth / 2;
+    const cy = parseFloat(button.style.top) + button.offsetHeight / 2;
+    const w = button.offsetWidth * grow, h = button.offsetHeight * grow;
+    return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
+  }
+
+  // Move a button to a random spot on screen, away from the other button and the finger
+  function move(button, other, scale, point) {
+    if (!button.classList.contains("running")) {
+      const start = button.getBoundingClientRect();
+      button.style.left = start.left + (start.width - button.offsetWidth) / 2 + "px";
+      button.style.top = start.top + (start.height - button.offsetHeight) / 2 + "px";
+      document.body.appendChild(button);
+      button.classList.add("running");
+      button.offsetWidth; // apply the start position before moving
+    }
+
+    const w = button.offsetWidth * scale, h = button.offsetHeight * scale;
+    const o = area(other);
+    const from = area(button);
+    let x, y;
+    for (let i = 0; i < 200; i++) {
+      x = 12 + Math.random() * (window.innerWidth - w - 24);
+      y = 12 + Math.random() * (window.innerHeight - h - 24);
+      const hitsOther = x < o.right + 20 && x + w > o.left - 20 &&
+                        y < o.bottom + 20 && y + h > o.top - 20;
+      const px = point ? point.x : (from.left + from.right) / 2;
+      const py = point ? point.y : (from.top + from.bottom) / 2;
+      if (!hitsOther && Math.hypot(x + w / 2 - px, y + h / 2 - py) > 130) break;
+    }
+    button.style.left = x + (w - button.offsetWidth) / 2 + "px";
+    button.style.top = y + (h - button.offsetHeight) / 2 + "px";
+  }
+
+  function yesScale() {
+    return Math.min(1 + noTries * 0.08, 1.6);
+  }
+
+  function noRuns(event) {
+    event.preventDefault();
+    const now = Date.now();
+    if (now - lastRun < 250) return;
+    lastRun = now;
+
+    noTries++;
+    message.textContent = teases[(noTries - 1) % teases.length];
+    yes.style.transform = "scale(" + yesScale() + ")";
+    const point = event.clientX ? { x: event.clientX, y: event.clientY } : null;
+    move(no, yes, 1, point);
+  }
+
+  no.addEventListener("pointerenter", noRuns); // mouse gets close
+  no.addEventListener("pointerdown", noRuns);  // finger tap
+  no.addEventListener("click", noRuns);        // keyboard
+
+  yes.addEventListener("click", () => {
+    // ignore taps while Yes is about to run, or right after No moves
+    if (yesBusy || Date.now() - lastRun < 400) return;
+    yesClicks++;
+
+    if (yesClicks <= yesRunsNeeded) {
+      yesBusy = true;
+      message.textContent = yesTeases[(yesClicks - 1) % yesTeases.length];
+      setTimeout(() => {
+        move(yes, no, yesScale());
+        setTimeout(() => { yesBusy = false; }, 300);
+      }, yesDelay);
+      return;
+    }
+
+    overlay.classList.add("show");
+    document.getElementById("ok").focus();
+  });
+
+  document.getElementById("ok").addEventListener("click", () => {
+    overlay.classList.remove("show");
+    document.getElementById("emoji").textContent = "🥰";
+    document.getElementById("question").textContent = finalTitle;
+    message.textContent = finalMessage;
+    document.getElementById("buttons").remove();
+    yes.remove();
+    no.remove();
+    for (let i = 0; i < 60; i++) {
+      const heart = document.createElement("div");
+      heart.className = "heart";
+      heart.textContent = ["💖", "💕", "❤️", "🌸"][i % 4];
+      heart.style.left = Math.random() * 100 + "vw";
+      heart.style.fontSize = 18 + Math.random() * 28 + "px";
+      heart.style.animationDuration = 3 + Math.random() * 3 + "s";
+      heart.style.animationDelay = Math.random() * 2 + "s";
+      document.body.appendChild(heart);
+      heart.addEventListener("animationend", () => heart.remove());
+    }
+  });
+</script>
+</body>
+</html>
